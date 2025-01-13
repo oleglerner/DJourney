@@ -1,0 +1,68 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/alpine
+{
+	"name": "Supabase Development",
+	"dockerComposeFile": "docker-compose.yml",
+	"service": "app",
+	"workspaceFolder": "/workspace",
+
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"denoland.vscode-deno",
+				"esbenp.prettier-vscode",
+				"dbaeumer.vscode-eslint",
+				"ms-azuretools.vscode-docker",
+				"github.copilot",
+				"github.copilot-chat",
+				"mikestead.dotenv",
+				"ms-vscode.vscode-typescript-tslint-plugin",
+				"bradlc.vscode-tailwindcss"
+			],
+			"settings": {
+				"deno.enable": true,
+				"deno.enablePaths": ["supabase/functions"],
+				"deno.lint": true,
+				"deno.unstable": true,
+				"editor.formatOnSave": true,
+				"editor.defaultFormatter": "denoland.vscode-deno",
+				"[typescript]": {
+					"editor.defaultFormatter": "denoland.vscode-deno"
+				},
+				"[javascript]": {
+					"editor.defaultFormatter": "esbenp.prettier-vscode"
+				},
+				"[javascriptreact]": {
+					"editor.defaultFormatter": "esbenp.prettier-vscode"
+				},
+				"[typescriptreact]": {
+					"editor.defaultFormatter": "esbenp.prettier-vscode"
+				},
+				"editor.codeActionsOnSave": {
+					"source.fixAll.eslint": true
+				}
+			}
+		}
+	},
+
+	"features": {
+		"ghcr.io/devcontainers/features/docker-in-docker:2": {},
+		"ghcr.io/devcontainers/features/git:1": {},
+		"ghcr.io/devcontainers/features/github-cli:1": {}
+	},
+
+	"initializeCommand": "docker system prune -f",
+
+	"postCreateCommand": "deno upgrade",
+
+	"remoteUser": "node",
+
+	"mounts": [
+		"source=${localEnv:HOME}${localEnv:USERPROFILE}/.config/supabase,target=/home/node/.config/supabase,type=bind,consistency=cached",
+		"source=${localWorkspaceFolder}/.env.local,target=/workspace/.env.local,type=bind,consistency=cached"
+	],
+
+	"forwardPorts": [3000, 54321, 54322, 54323, 5173],
+
+	"waitFor": "postCreateCommand"
+}
