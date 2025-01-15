@@ -1,0 +1,7 @@
+{
+    "imports": {
+        "@supabase/supabase-js": "jsr:@supabase/supabase-js",
+        "@supabase/functions-js": "jsr:@supabase/functions-js/edge-runtime.d.ts",
+        "~/shared/": "./_shared/"
+    }
+}

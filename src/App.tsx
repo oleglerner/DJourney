@@ -10,6 +10,7 @@ import { Profile } from "./pages/Profile";
 import { Settings } from "./pages/Settings";
 import { ActivityLog } from "./components/ActivityLog";
 import BumbleTestPage from "./pages/BumbleTestPage";
+import { SnackbarProvider } from "./contexts/SnackbarContext";
 
 function AppContent() {
   const { session } = useAuth();
@@ -60,9 +61,11 @@ function AppContent() {
 
 function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <SnackbarProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </SnackbarProvider>
   );
 }
 

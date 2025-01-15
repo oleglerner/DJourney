@@ -9,6 +9,7 @@ import {
   MessagesSquare,
   History,
   LogOut,
+  TestTube,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -72,18 +73,6 @@ export function Sidebar() {
           <User className="w-6 h-6" />
         </NavLink>
         <NavLink
-          to="/settings"
-          className={({ isActive }) =>
-            `p-3 rounded-xl transition-colors ${
-              isActive
-                ? "bg-purple-100 text-purple-600"
-                : "text-gray-400 hover:bg-gray-100 hover:text-purple-600"
-            }`
-          }
-        >
-          <Settings className="w-6 h-6" />
-        </NavLink>
-        <NavLink
           to="/activity"
           className={({ isActive }) =>
             `p-3 rounded-xl transition-colors ${
@@ -96,6 +85,18 @@ export function Sidebar() {
           <History className="w-6 h-6" />
         </NavLink>
         <NavLink
+          to="/settings"
+          className={({ isActive }) =>
+            `p-3 rounded-xl transition-colors ${
+              isActive
+                ? "bg-purple-100 text-purple-600"
+                : "text-gray-400 hover:bg-gray-100 hover:text-purple-600"
+            }`
+          }
+        >
+          <Settings className="w-6 h-6" />
+        </NavLink>
+        <NavLink
           to="/bumbletest"
           className={({ isActive }) =>
             `p-3 rounded-xl transition-colors ${
@@ -105,7 +106,7 @@ export function Sidebar() {
             }`
           }
         >
-          <History className="w-6 h-6" />
+          <TestTube className="w-6 h-6" />
         </NavLink>
       </nav>
 

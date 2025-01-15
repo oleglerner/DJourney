@@ -1,10 +1,10 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js";
-import { BumbleAPI } from "../test-bumble-auth/bumble_api.ts";
-import { BumbleAuth } from "../test-bumble-auth/types.ts";
-import { logger } from "../test-bumble-auth/logger.ts";
+import { corsHeaders, handleCors } from "../_shared/cors.ts";
+import { BumbleAPI } from "../_shared/bumble/api.ts";
+import { BumbleAuth } from "../_shared/bumble/types.ts";
+import { logger } from "../_shared/logger.ts";
+import { getSupabaseClient } from "../_shared/supabaseClient.ts";
+import { generateResponse } from "../_shared/openai.ts";
 
-// Response type definition
 type ApiResponse = {
     success: boolean;
     data?: unknown;
@@ -15,51 +15,29 @@ type ApiResponse = {
 };
 
 Deno.serve(async (req) => {
-    logger.log("Received request to bumble-conversations");
-    try {
-        // Handle CORS preflight
-        if (req.method === "OPTIONS") {
-            return new Response(null, {
-                status: 204,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "POST, OPTIONS",
-                    "Access-Control-Allow-Headers":
-                        "authorization, x-client-info, apikey, content-type",
-                },
-            });
-        }
+    // Handle CORS
+    const corsResponse = handleCors(req);
+    if (corsResponse) return corsResponse;
 
-        // Get the user's JWT from the request
+    try {
+        // Get the user's JWT
         const authHeader = req.headers.get("Authorization");
         if (!authHeader) {
             throw new Error("No authorization header");
         }
 
-        // Initialize Supabase client
-        const supabaseClient = createClient(
-            Deno.env.get("SUPABASE_URL") ?? "",
-            Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-            {
-                global: {
-                    headers: {
-                        Authorization: req.headers.get("Authorization")!,
-                    },
-                },
-            },
-        );
+        // Get admin client
+        const supabaseClient = getSupabaseClient(authHeader);
 
         // Get user from JWT
         const { data: { user }, error: authError } = await supabaseClient.auth
-            .getUser(
-                authHeader.replace("Bearer ", ""),
-            );
+            .getUser(authHeader.replace("Bearer ", ""));
 
         if (authError || !user) {
             throw new Error("Invalid authentication");
         }
 
-        // Fetch user's Bumble credentials from database
+        // Fetch credentials
         const { data: credentialsData, error: dbError } = await supabaseClient
             .from("dating_app_credentials")
             .select("credentials, custom_headers")
@@ -71,63 +49,17 @@ Deno.serve(async (req) => {
             throw new Error("No Bumble credentials found");
         }
 
-        // Parse request body for action
-        const { action } = await req.json();
-
-        // Initialize Bumble API with credentials from DB
-        const auth_data: BumbleAuth = {
+        // Initialize Bumble API and handle request
+        const action = await req.json();
+        const bumble = new BumbleAPI({
             cookies: credentialsData.custom_headers.cookies,
-        };
+        } as BumbleAuth);
 
-        const bumble = new BumbleAPI(auth_data);
-        let responseData: unknown;
-
-        // Handle different conversation-related actions
-        switch (action) {
-            case "get_all_conversations":
-                responseData = await bumble.getConversations();
-                break;
-
-            case "get_conversation": {
-                const { conversation_id } = await req.json();
-                if (!conversation_id) {
-                    return new Response(
-                        JSON.stringify({
-                            success: false,
-                            message: {
-                                type: "error",
-                                message: "Missing conversation_id",
-                            },
-                        } as ApiResponse),
-                        {
-                            status: 400,
-                            headers: { "Content-Type": "application/json" },
-                        },
-                    );
-                }
-                responseData = await bumble.getChatHistory(conversation_id);
-                break;
-            }
-
-            case "get_unread_conversations":
-                responseData = await bumble.getConversationsAwaitingReply();
-                break;
-
-            default:
-                return new Response(
-                    JSON.stringify({
-                        success: false,
-                        message: {
-                            type: "error",
-                            message: "Invalid action",
-                        },
-                    } as ApiResponse),
-                    {
-                        status: 400,
-                        headers: { "Content-Type": "application/json" },
-                    },
-                );
-        }
+        const responseData = await handleBumbleAction(
+            bumble,
+            action.action,
+            action,
+        );
 
         return new Response(
             JSON.stringify({
@@ -138,15 +70,7 @@ Deno.serve(async (req) => {
                     message: "Request completed successfully",
                 },
             } as ApiResponse),
-            {
-                headers: {
-                    "Content-Type": "application/json",
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "POST, OPTIONS",
-                    "Access-Control-Allow-Headers":
-                        "authorization, x-client-info, apikey, content-type",
-                },
-            },
+            { headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
     } catch (error) {
         logger.error("Error processing request:", error);
@@ -160,11 +84,73 @@ Deno.serve(async (req) => {
             } as ApiResponse),
             {
                 status: 500,
-                headers: {
-                    "Content-Type": "application/json",
-                    "Access-Control-Allow-Origin": "*",
-                },
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
             },
         );
     }
 });
+
+async function handleBumbleAction(
+    bumble: BumbleAPI,
+    action: string,
+    body: any,
+): Promise<unknown> {
+    switch (action) {
+        case "get_all_conversations":
+            return await bumble.getConversationsAll();
+
+        case "get_conversation": {
+            const { conversation_id } = body;
+            if (!conversation_id) {
+                throw new Error("Missing conversation_id");
+            }
+            return await bumble.getChatHistory(conversation_id);
+        }
+
+        case "get_unread_conversations":
+            return await bumble.getConversationsAwaitingReply();
+
+        case "generate_response": {
+            const { conversation_id } = body;
+            if (!conversation_id) {
+                throw new Error("Missing conversation_id");
+            }
+
+            // Get chat history
+            const chatHistory = await bumble.getChatHistory(conversation_id);
+
+            // Generate response using OpenAI
+            const response = await generateResponse(chatHistory);
+            const me =
+                chatHistory.filter((i) => i.sender_id !== conversation_id)[0]
+                    ?.sender_id || undefined;
+            return {
+                from_person_id: me,
+                to_person_id: conversation_id,
+                suggested_response: response,
+            };
+        }
+
+        case "send_message": {
+            const { message, conversation_id, from_person_id, to_person_id } =
+                body;
+            if (
+                !message || !from_person_id || !conversation_id || !to_person_id
+            ) {
+                throw new Error("Missing required message parameters");
+            }
+
+            const success = await bumble.sendMessage({
+                message,
+                conversation_id,
+                from_person_id,
+                to_person_id,
+            });
+
+            return { success };
+        }
+
+        default:
+            throw new Error("Invalid action");
+    }
+}

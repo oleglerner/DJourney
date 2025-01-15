@@ -1,8 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-import { BumbleAPI } from "./bumble_api.ts";
+import { BumbleAPI } from "../_shared/bumble/api.ts";
 import { BumbleAuth } from "./types.ts";
-import { logger } from "./logger.ts";
+import { logger } from "../_shared/logger.ts";
 
 logger.log("Server starting...");
 
